@@ -299,6 +299,8 @@
     scrollRaf = null;
     const b = $('#scrollBtn');
     if (b) { b.textContent = '▶ Прокрутка'; b.classList.remove('on'); }
+    const m = $('#miniScroll');
+    if (m) { m.textContent = '▶'; m.classList.remove('on'); }
   }
   function startScroll() {
     stopScroll();
@@ -314,6 +316,8 @@
     scrollRaf = requestAnimationFrame(step);
     const b = $('#scrollBtn');
     b.textContent = '⏸ Стоп'; b.classList.add('on');
+    const m = $('#miniScroll');
+    if (m) { m.textContent = '❚❚'; m.classList.add('on'); }
   }
 
   // --- Бой / перебор ---
@@ -476,6 +480,11 @@
     document.querySelectorAll('.sc-chip.playing, .cnt-item.playing').forEach(x => x.classList.remove('playing'));
     const b = $('#strumPlay');
     if (b) { b.textContent = '▶ Послушать'; b.classList.remove('on'); }
+    const m = $('#miniStrum');
+    if (m) m.classList.remove('on');
+    const mb = $('#miniBar'); if (mb) mb.classList.remove('playing');
+    const mc = $('#miniChord'); if (mc) mc.textContent = '';
+    document.querySelectorAll('#miniPattern i.now').forEach(x => x.classList.remove('now'));
   }
   // Сколько раз играть бой на каждом аккорде (½ — полбоя)
   const COUNT_STEPS = [0.5, 1, 2, 3, 4, 6, 8];
@@ -518,12 +527,15 @@
         document.querySelectorAll('.cnt-item').forEach(x => x.classList.toggle('playing', !strumSel && idx >= 0 && x.dataset.raw === seq[idx].raw));
       }
       const cc = $('#curChord');
-      if (cc) {
-        const reps = Math.ceil(total / len), cur = Math.floor((total - left) / len) + 1;
-        cc.textContent = chord + (!strumSel && reps > 1 ? ` · ${cur}/${reps}` : '');
-      }
+      const reps = Math.ceil(total / len), cur = Math.floor((total - left) / len) + 1;
+      const label = chord + (!strumSel && reps > 1 ? ` ${cur}/${reps}` : '');
+      if (cc) cc.textContent = label;
+      const mc = $('#miniChord'); if (mc) mc.textContent = label;
       cells.forEach(c => c.classList.remove('now'));
       cells[i].classList.add('now');
+      const mini = document.querySelectorAll('#miniPattern i');
+      mini.forEach(c => c.classList.remove('now'));
+      if (mini[i]) mini[i].classList.add('now');
       playStep(p.steps[i], chord);
       i = (i + 1) % len;
       left--;
@@ -532,6 +544,18 @@
     strumTimer = setInterval(tick, ms);
     const b = $('#strumPlay');
     b.textContent = '⏸ Стоп'; b.classList.add('on');
+    const m = $('#miniStrum');
+    if (m) m.classList.add('on');
+    const mb = $('#miniBar'); if (mb) mb.classList.add('playing');
+  }
+
+  // маленькая схема боя для закреплённой панели
+  function miniPatternHtml(p) {
+    return p.steps.map(tok => {
+      const t = tok.replace('!', '');
+      const sym = t === 'D' ? '↓' : t === 'U' ? '↑' : t === 'X' ? '✕' : t === 'B' ? 'Б' : /^\d$/.test(t) ? t : '·';
+      return `<i class="${tok.endsWith('!') ? 'acc' : ''}">${sym}</i>`;
+    }).join('');
   }
 
   function cntRowHtml(s) {
@@ -561,6 +585,18 @@
         <div class="grow"><h1 class="song-title">${esc(s.title)}</h1>
           <p class="meta">${s.artist ? `<span>${esc(s.artist)}</span>` : ''}<span class="meta-lvl">${inlay(s.level, true)}</span>${s.key ? `<span>Тональность <b>${esc(transpose(s.key, t))}</b></span>` : ''}</p></div>
         <button class="heart big ${isFav(id) ? 'on' : ''}" data-fav="${esc(id)}" aria-label="В избранное">♥</button>
+      </div>
+      <div class="minibar" id="miniBar">
+        <div class="mb-in">
+          <div class="mb-top"><a class="mb-back" href="#/" data-back aria-label="Назад">‹</a><span class="mb-title">${esc(s.title)}</span><b class="mb-chord" id="miniChord"></b></div>
+          <div class="mb-ctl">
+            <div class="mb-g"><span>Тон</span><button data-act="tdown" aria-label="Тон ниже">−</button><b>${t > 0 ? '+' + t : t}</b><button data-act="tup" aria-label="Тон выше">+</button></div>
+            <div class="mb-g"><button data-act="fdown" aria-label="Шрифт меньше">A−</button><button data-act="fup" aria-label="Шрифт больше">A+</button></div>
+            <div class="mb-g"><button data-act="scroll" id="miniScroll" aria-label="Прокрутка">▶</button><button data-act="sdown" aria-label="Медленнее">−</button><b class="sv">${settings.speed}</b><button data-act="sup" aria-label="Быстрее">+</button></div>
+            ${STRUMS.length ? `<button class="mb-strum" id="miniStrum" aria-label="Бой">♪</button>` : ''}
+          </div>
+          ${STRUMS.length ? `<div class="mb-pattern" id="miniPattern">${miniPatternHtml(strumOf(s))}</div>` : ''}
+        </div>
       </div>
       <div class="chord-strip" aria-label="Аккорды песни">${chordsOf(s.text, t).map(c => `<button class="chordcard" data-ch="${esc(c)}"><span class="cc-n">${esc(c)}</span>${chordSvg(c, true)}</button>`).join('')}</div>
       <div class="tools" id="tools">
@@ -599,6 +635,7 @@
         stopStrum();
         $('#strumBox').innerHTML = strumBox(strumOf(s));
         $('#strumName').textContent = strumOf(s).name;
+        $('#miniPattern').innerHTML = miniPatternHtml(strumOf(s));
         if (wasPlaying) startStrum(strumOf(s), seq());
       });
       const cur = () => byId(id) || s;
@@ -619,6 +656,7 @@
         if (strumTimer) startStrum(strumOf(s), seq());
       });
       $('#strumPlay').addEventListener('click', () => strumTimer ? stopStrum() : startStrum(strumOf(s), seq()));
+      $('#miniStrum').addEventListener('click', () => strumTimer ? stopStrum() : startStrum(strumOf(s), seq()));
       app.querySelectorAll('.sc-row [data-sc]').forEach(b => b.addEventListener('click', e => {
         e.stopPropagation();
         strumSel = b.dataset.sc || null;
@@ -633,9 +671,17 @@
       }));
     }
 
-    $('[data-back]').addEventListener('click', e => {
+    app.querySelectorAll('[data-back]').forEach(el => el.addEventListener('click', e => {
       if (history.length > 1) { e.preventDefault(); history.back(); }
+    }));
+
+    // закреплённая панель: появляется, когда основная панель уехала за верх экрана
+    if (viewSong.obs) viewSong.obs.disconnect();
+    const bar = $('#miniBar');
+    viewSong.obs = new IntersectionObserver(([en]) => {
+      bar.classList.toggle('show', !en.isIntersecting && en.boundingClientRect.top < 0);
     });
+    viewSong.obs.observe($('#tools'));
 
     app.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => {
       const a = b.dataset.act;
@@ -644,7 +690,9 @@
         if (v > 11) v -= 12;
         if (v < -11) v += 12;
         tr[id] = v; store.set('akk_transpose', tr); strumSel = null;
+        const wasScrolling = !!scrollRaf;
         const y = window.scrollY; viewSong(id); window.scrollTo(0, y);
+        if (wasScrolling) startScroll();
       } else if (a === 'fup' || a === 'fdown') {
         settings.font = Math.min(34, Math.max(12, settings.font + (a === 'fup' ? 2 : -2)));
         store.set('akk_settings', settings);
@@ -654,7 +702,7 @@
       } else if (a === 'sup' || a === 'sdown') {
         settings.speed = Math.min(10, Math.max(1, settings.speed + (a === 'sup' ? 1 : -1)));
         store.set('akk_settings', settings);
-        $('#sv').textContent = settings.speed;
+        app.querySelectorAll('#sv, .sv').forEach(x => { x.textContent = settings.speed; });
       } else if (a === 'del') {
         if (!confirm('Удалить песню «' + s.title + '»?')) return;
         userSongs = userSongs.filter(x => x.id !== id);
