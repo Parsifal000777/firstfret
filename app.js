@@ -97,7 +97,7 @@
     return { frets: E_SHAPES[type].map(f => f + n), exact };
   }
 
-  function chordSvg(name) {
+  function chordSvg(name, mini) {
     const f = fingering(name);
     if (!f) return '<p class="empty">Схема не найдена</p>';
     const pressed = f.frets.filter(x => x > 0);
@@ -113,8 +113,8 @@
       else if (fr === 0) g += `<circle cx="${X(i)}" cy="${Y0 - 13}" r="5" class="open"/>`;
       else g += `<circle cx="${X(i)}" cy="${Y0 + (fr - start + 0.5) * FH}" r="7.5" class="dot"/>`;
     });
-    return `<svg viewBox="0 0 140 170" class="diagram" role="img" aria-label="Схема аккорда ${esc(name)}">${g}</svg>` +
-      (f.exact ? '' : '<p class="hint">Упрощённая схема</p>');
+    return `<svg viewBox="0 0 140 170" class="diagram${mini ? ' mini' : ''}" role="img" aria-label="Схема аккорда ${esc(name)}">${g}</svg>` +
+      (f.exact || mini ? '' : '<p class="hint">Упрощённая схема</p>');
   }
 
   // ---------- Отрисовка текста с аккордами ----------
@@ -162,6 +162,12 @@
   const norm = s => s.toLowerCase().replace(/ё/g, 'е');
 
   // ---------- Общие куски интерфейса ----------
+  const DOTS = { easy: 1, medium: 2, hard: 3 };
+  const inlay = (level, withWord) => `<span class="inlay" title="Сложность: ${(LEVELS[level] || '').toLowerCase()}">${'<i></i>'.repeat(DOTS[level] || 1)}</span>` +
+    (withWord ? `<span class="lvl-word">${LEVELS[level] || ''}</span>` : '');
+  const ICON_SEARCH = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><line x1="15.5" y1="15.5" x2="21" y2="21"/></svg>';
+  const MARK = '<svg class="mark" viewBox="80 90 352 360" aria-hidden="true"><g stroke="currentColor" stroke-linecap="round" fill="none"><line x1="136" y1="150" x2="136" y2="400" stroke-width="46"/><line x1="280" y1="150" x2="280" y2="400" stroke-width="46"/><line x1="136" y1="262" x2="226" y2="262" stroke-width="42"/><line x1="280" y1="262" x2="370" y2="262" stroke-width="42"/><line x1="112" y1="150" x2="400" y2="150" stroke-width="54"/></g></svg>';
+
   function list(songs) {
     if (!songs.length) return '<p class="empty">Пока пусто</p>';
     return '<ul class="list">' + songs.map(s => `
@@ -170,9 +176,9 @@
           <div class="item-main">
             <div class="t">${esc(s.title)}</div>
             <div class="a">${esc(s.artist || '')}</div>
-            <div class="mini">${chordsOf(s.text, tr[s.id] || 0).slice(0, 6).map(esc).join(' · ')}</div>
+            <div class="mini">${chordsOf(s.text, tr[s.id] || 0).slice(0, 6).map(c => `<span>${esc(c)}</span>`).join('')}</div>
           </div>
-          <span class="lvl lvl-${s.level}">${LEVELS[s.level] || ''}</span>
+          ${inlay(s.level)}
         </a>
         <button class="heart ${isFav(s.id) ? 'on' : ''}" data-fav="${esc(s.id)}" aria-label="В избранное">♥</button>
       </li>`).join('') + '</ul>';
@@ -206,8 +212,8 @@
   window.addEventListener('appinstalled', () => { installPrompt = null; toast('FirstFret установлен'); });
   function installHtml() {
     if (isStandalone() || location.protocol === 'file:') return '';
-    if (installPrompt) return `<button class="install" data-install>📲 Установить FirstFret на телефон</button>`;
-    if (isIOS) return `<div class="install hint-ios">📲 Чтобы установить: нажми «Поделиться» внизу Safari → «На экран „Домой“»</div>`;
+    if (installPrompt) return `<button class="install" data-install>Установить FirstFret на телефон</button>`;
+    if (isIOS) return `<div class="install hint-ios">Чтобы установить, нажми «Поделиться» внизу Safari и выбери «На экран „Домой“»</div>`;
     return '';
   }
   app.addEventListener('click', async e => {
@@ -220,20 +226,24 @@
 
   function viewHome() {
     const songs = allSongs();
-    const cols = [...window.COLLECTIONS];
-    if (userSongs.length) cols.push({ id: 'mine', emoji: '✍️', title: 'Мои песни', desc: 'То, что ты добавил сам', color: '#8a93a6', filter: s => s.own });
+    const levelCols = ['easy', 'medium', 'hard'].map(id => window.COLLECTIONS.find(c => c.id === id)).filter(Boolean);
+    const shelf = window.COLLECTIONS.filter(c => !levelCols.includes(c));
+    if (userSongs.length) shelf.unshift({ id: 'mine', title: 'Мои песни', desc: 'То, что ты добавил сам', filter: s => s.own });
     const rec = recent.map(byId).filter(Boolean).slice(0, 4);
     app.innerHTML = `
-      <div class="head"><h1 class="brand">First<span>Fret</span></h1><p class="sub">Песни с аккордами — от первого лада</p></div>
+      <header class="masthead">${MARK}<div><h1 class="wordmark">FirstFret</h1><p class="sub">Песенник для гитары</p></div></header>
       ${installHtml()}
-      <a class="fake-search" href="#/search">🔍 Найти песню или исполнителя</a>
-      <h2>Подборки</h2>
-      <div class="cols">${cols.map(c => {
+      <a class="fake-search" href="#/search">${ICON_SEARCH}<span>Песня, исполнитель или строчка</span></a>
+      <h2>Сложность</h2>
+      <nav class="fretboard" aria-label="Песни по сложности">${levelCols.map(c => {
         const n = songs.filter(c.filter).length;
-        return `<a class="col" href="#/c/${c.id}" style="--c:${c.color}">
-          <div class="col-e">${c.emoji}</div><div class="col-t">${esc(c.title)}</div>
-          <div class="col-d">${esc(c.desc)}</div><div class="col-n">${songsWord(n)}</div></a>`;
-      }).join('')}</div>
+        return `<a class="fret-cell" href="#/c/${c.id}">${inlay(c.id)}<span class="fc-t">${esc(c.title)}</span><span class="fc-n">${songsWord(n)}</span></a>`;
+      }).join('')}</nav>
+      <h2>Подборки</h2>
+      <ul class="shelf">${shelf.map(c => {
+        const n = songs.filter(c.filter).length;
+        return `<li><a href="#/c/${c.id}"><span class="sh-main"><span class="sh-t">${esc(c.title)}</span><span class="sh-d">${esc(c.desc)}</span></span><span class="sh-n">${n}</span></a></li>`;
+      }).join('')}</ul>
       ${rec.length ? `<h2>Недавно открывал</h2>${list(rec)}` : ''}
       <h2>Все песни</h2>${list(songs)}
       <h2>Файл песен</h2>${fileBarHtml()}`;
@@ -241,11 +251,11 @@
 
   function viewCollection(id) {
     const c = window.COLLECTIONS.find(x => x.id === id) ||
-      (id === 'mine' ? { title: 'Мои песни', desc: 'То, что ты добавил сам', emoji: '✍️', filter: s => s.own } : null);
+      (id === 'mine' ? { title: 'Мои песни', desc: 'То, что ты добавил сам', filter: s => s.own } : null);
     if (!c) { app.innerHTML = '<p class="empty">Подборка не найдена</p>'; return; }
     const songs = allSongs().filter(c.filter);
     app.innerHTML = `
-      <div class="bar"><a class="back" href="#/">‹</a><div><h1>${c.emoji} ${esc(c.title)}</h1><p class="sub">${esc(c.desc)} · ${songsWord(songs.length)}</p></div></div>
+      <div class="bar"><a class="back" href="#/" aria-label="Назад">‹</a><div class="grow"><h1 class="page-title">${esc(c.title)}</h1><p class="sub">${esc(c.desc)}. ${songsWord(songs.length)}</p></div>${DOTS[id] ? inlay(id) : ''}</div>
       ${list(songs)}`;
   }
 
@@ -335,7 +345,7 @@
     return `
       <div class="pattern" id="pattern">${p.steps.map((t, i) => stepCell(t, labels[i], i)).join('')}</div>
       <p class="hint">${esc(p.desc)} <span class="sig">${p.sig}</span></p>
-      <p class="legend">${isPick ? 'Б — бас аккорда · 1, 2, 3 — номер струны (1 — самая тонкая)' : '↓ вниз · ↑ вверх · <span class="x">✕</span> глушение · крупно — акцент'}</p>`;
+      <p class="legend">${isPick ? '<span>Б: бас аккорда</span><span>1, 2, 3: номер струны, 1 самая тонкая</span>' : '<span>↓ вниз</span><span>↑ вверх</span><span><span class="x">✕</span> глушение</span><span>крупная стрелка: акцент</span>'}</p>`;
   }
 
   // Звук: синтез струн (алгоритм Карплуса — Стронга) — играет реальные ноты аккорда
@@ -547,23 +557,25 @@
 
     app.innerHTML = `
       <div class="bar song-bar">
-        <a class="back" href="#/" data-back>‹</a>
-        <div class="grow"><h1>${esc(s.title)}</h1>
-          <p class="sub">${s.artist ? esc(s.artist) + ' · ' : ''}<span class="lvl lvl-${s.level}">${LEVELS[s.level] || ''}</span>${s.key ? ` · тональность <b>${esc(transpose(s.key, t))}</b>` : ''}</p></div>
+        <a class="back" href="#/" data-back aria-label="Назад">‹</a>
+        <div class="grow"><h1 class="song-title">${esc(s.title)}</h1>
+          <p class="meta">${s.artist ? `<span>${esc(s.artist)}</span>` : ''}<span class="meta-lvl">${inlay(s.level, true)}</span>${s.key ? `<span>Тональность <b>${esc(transpose(s.key, t))}</b></span>` : ''}</p></div>
         <button class="heart big ${isFav(id) ? 'on' : ''}" data-fav="${esc(id)}" aria-label="В избранное">♥</button>
       </div>
+      <div class="chord-strip" aria-label="Аккорды песни">${chordsOf(s.text, t).map(c => `<button class="chordcard" data-ch="${esc(c)}"><span class="cc-n">${esc(c)}</span>${chordSvg(c, true)}</button>`).join('')}</div>
       <div class="tools" id="tools">
         <div class="tool"><span>Тон</span><button data-act="tdown">−</button><b>${t > 0 ? '+' + t : t}</b><button data-act="tup">+</button>${t ? '<button data-act="treset" title="Вернуть">↺</button>' : ''}</div>
         <div class="tool"><span>Шрифт</span><button data-act="fdown">A−</button><button data-act="fup">A+</button></div>
         <div class="tool"><button data-act="scroll" id="scrollBtn" class="wide">▶ Прокрутка</button><button data-act="sdown">−</button><b id="sv">${settings.speed}</b><button data-act="sup">+</button></div>
       </div>
-      ${STRUMS.length ? `<div class="strum">
-        <div class="strum-head"><b>Бой / перебор</b>
+      ${STRUMS.length ? `<details class="strum" id="strumDet"${settings.strumOpen ? ' open' : ''}>
+        <summary>Бой и перебор<span class="sum-val" id="strumName">${esc(strumOf(s).name)}</span></summary>
+        <div class="strum-head">
           <select id="strumSel">${STRUMS.map(p => `<option value="${p.id}" ${p.id === strumOf(s).id ? 'selected' : ''}>${esc(p.name)}${p.id === s.strum ? ' ★' : ''}</option>`).join('')}</select>
         </div>
         <div id="strumBox">${strumBox(strumOf(s))}</div>
         <div class="sc-row"><span>Аккорд:</span>
-          <button class="chip sc-mode ${strumSel ? '' : 'on'}" data-sc="">🔁 По песне</button>
+          <button class="chip sc-mode ${strumSel ? '' : 'on'}" data-sc="">По песне</button>
           ${chordsOf(s.text, t).map(c => `<button class="chip sc-chip ${strumSel === c ? 'on' : ''}" data-sc="${esc(c)}">${esc(c)}</button>`).join('')}
           <b class="cur" id="curChord"></b>
         </div>
@@ -572,12 +584,13 @@
           <button class="btn" id="strumPlay">▶ Послушать</button>
           <div class="tool"><span>Темп</span><button data-bpm="-5">−</button><b id="bpm">${settings.bpm}</b><button data-bpm="5">+</button></div>
         </div>
-      </div>` : ''}
-      <div class="chips used">${chordsOf(s.text, t).map(c => `<button class="chip ch-chip" data-ch="${esc(c)}">${esc(c)}</button>`).join('')}</div>
-      ${s.note ? `<p class="note">💡 ${esc(s.note)}</p>` : ''}
+      </details>` : ''}
+      ${s.note ? `<p class="note">${esc(s.note)}</p>` : ''}
       <div class="lyrics" id="lyr" style="font-size:${settings.font}px">${renderText(s.text, t)}</div>
       ${s.own ? `<div class="own"><a class="btn" href="#/edit/${encodeURIComponent(id)}">Редактировать</a><button class="btn danger" data-act="del">Удалить</button></div>` : ''}`;
 
+    const det = $('#strumDet');
+    if (det) det.addEventListener('toggle', () => { settings.strumOpen = det.open; store.set('akk_settings', settings); });
     const sel = $('#strumSel');
     if (sel) {
       sel.addEventListener('change', () => {
@@ -585,6 +598,7 @@
         const wasPlaying = !!strumTimer;
         stopStrum();
         $('#strumBox').innerHTML = strumBox(strumOf(s));
+        $('#strumName').textContent = strumOf(s).name;
         if (wasPlaying) startStrum(strumOf(s), seq());
       });
       const cur = () => byId(id) || s;
@@ -983,14 +997,14 @@
   function fileBarHtml() {
     const name = fileHandle ? esc(fileHandle.name) : '';
     let main;
-    if (fileState === 'ok') main = `<div>📄 Песни сохраняются в файл <b>${name}</b> ✓</div>`;
-    else if (fileState === 'need-permission') main = `<div>📄 Файл <b>${name}</b> подключён, но браузер просит разрешение после перезапуска.</div>
+    if (fileState === 'ok') main = `<div>Песни сохраняются в файл <b>${name}</b></div>`;
+    else if (fileState === 'need-permission') main = `<div>Файл <b>${name}</b> подключён. После перезапуска браузер просит разрешение ещё раз.</div>
       <button class="btn primary" data-file="reconnect">Разрешить доступ к файлу</button>`;
     else if (fileState === 'none') main = `<div>Сейчас твои песни хранятся только в браузере. Подключи текстовый файл, и каждая песня будет сразу записываться в него.</div>
       <div class="fb-btns"><button class="btn primary" data-file="create">Создать файл песен</button><button class="btn" data-file="open">Открыть существующий</button></div>`;
     else main = `<div>Этот браузер не умеет сам записывать в файлы (это умеют Chrome и Edge). Можно скачать файл вручную.</div>`;
     return `<div class="filebar" id="fileBar">${main}
-      <div class="fb-links"><button class="link" data-file="download">⬇ Скачать .txt</button><button class="link" data-file="upload">⬆ Загрузить из .txt</button></div></div>`;
+      <div class="fb-links"><button class="link" data-file="download">Скачать .txt</button><button class="link" data-file="upload">Загрузить из .txt</button></div></div>`;
   }
   function refreshFileBar() { const el = $('#fileBar'); if (el) el.outerHTML = fileBarHtml(); }
 
@@ -1022,7 +1036,7 @@
         <label>Текст с аккордами
           <textarea name="text" rows="12" required placeholder="{Куплет 1}&#10;[Am]Первая строчка [Dm]песни&#10;[E]Вторая [Am]строчка">${esc(v.text)}</textarea></label>
         <p class="hint">Можно просто вставить песню с сайта, где аккорды стоят над строчками: она переведётся автоматически. Вручную аккорд пишется в квадратных скобках перед слогом: <code>[Am]слово</code>, заголовок блока в фигурных: <code>{Припев}</code>.</p>
-        <button class="btn" type="button" id="conv">🪄 Расставить аккорды из формата «над строчками»</button>
+        <button class="btn" type="button" id="conv">Расставить аккорды из формата «над строчками»</button>
         <button class="btn primary" type="submit">Сохранить</button>
       </form>
       <h2>Предпросмотр</h2>

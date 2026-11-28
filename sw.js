@@ -1,6 +1,6 @@
 // Офлайн-режим: приложение сохраняется на телефоне и открывается без интернета.
 // При каждом обновлении приложения меняй VERSION — тогда телефоны скачают новую версию.
-const VERSION = 'firstfret-v3';
+const VERSION = 'firstfret-v4';
 const FILES = [
   './',
   './index.html',
@@ -21,7 +21,7 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k !== VERSION && k !== 'firstfret-fonts').map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -29,7 +29,15 @@ self.addEventListener('activate', e => {
 // Сначала отдаём сохранённое (мгновенно и без сети), в фоне проверяем обновление
 self.addEventListener('fetch', e => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  // шрифты Google: сохраняем при первом открытии, дальше работают без интернета
+  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
+    e.respondWith(caches.open('firstfret-fonts').then(c => c.match(req).then(hit => hit ||
+      fetch(req).then(res => { c.put(req, res.clone()); return res; }))));
+    return;
+  }
+  if (url.origin !== location.origin) return;
   e.respondWith(
     caches.open(VERSION).then(cache =>
       cache.match(req, { ignoreSearch: true }).then(cached => {
