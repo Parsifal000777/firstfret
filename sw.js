@@ -1,6 +1,6 @@
 // Офлайн-режим: приложение сохраняется на телефоне и открывается без интернета.
 // При каждом обновлении приложения меняй VERSION — тогда телефоны скачают новую версию.
-const VERSION = 'firstfret-v4';
+const VERSION = 'firstfret-v5';
 const FILES = [
   './',
   './index.html',
@@ -15,7 +15,10 @@ const FILES = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // cache: 'reload' — берём файлы прямо с сервера, мимо временного кэша браузера
+  e.waitUntil(caches.open(VERSION)
+    .then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -41,7 +44,7 @@ self.addEventListener('fetch', e => {
   e.respondWith(
     caches.open(VERSION).then(cache =>
       cache.match(req, { ignoreSearch: true }).then(cached => {
-        const fresh = fetch(req)
+        const fresh = fetch(req, { cache: 'no-cache' })
           .then(res => { if (res && res.ok) cache.put(req, res.clone()); return res; })
           .catch(() => cached || (req.mode === 'navigate' ? cache.match('./index.html') : undefined));
         return cached || fresh;
