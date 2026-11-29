@@ -215,6 +215,11 @@ h2 {
 .st.pick .sym { font-size: 21px; }
 .st.bass .sym { color: var(--chord); }
 .st.now { background: var(--accent); }
+.pattern.dense { gap: 2px; }
+.pattern.dense .st { min-width: 0; padding: 6px 0 4px; border-radius: 4px; }
+.pattern.dense .st .sym { font-size: 19px; }
+.pattern.dense .st.acc .sym { font-size: 24px; }
+.pattern.dense .st .cnt { font-size: 10px; }
 .st.now .sym, .st.now .cnt { color: var(--wood) !important; }
 .sig { color: var(--accent); font-weight: 600; margin-left: 4px; }
 .legend { display: flex; flex-wrap: wrap; gap: 2px 14px; color: var(--nickel); font-size: 12px; margin: 4px 0 0; }
@@ -348,7 +353,7 @@ code { background: var(--wood-3); padding: 1px 6px; border-radius: 4px; color: v
 .mb-g button.on { background: var(--accent); color: var(--wood); }
 .mb-strum { flex: none; background: var(--wood-3); border: 1px solid var(--wire); border-radius: 8px; padding: 4px 9px; font-size: 14px; min-width: 44px; }
 .mb-strum.on { background: var(--accent); color: var(--wood); border-color: var(--accent); }
-.mb-pattern { display: none; gap: 3px; margin-top: 6px; }
+.mb-pattern { display: none; gap: 2px; margin-top: 6px; }
 .minibar.playing .mb-pattern { display: flex; }
 .mb-pattern i {
   flex: 1; font: 600 15px/1.5 var(--f-display); font-style: normal; text-align: center;

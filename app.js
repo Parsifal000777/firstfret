@@ -329,6 +329,7 @@
   function countLabels(p) {
     const beats = parseInt(p.sig, 10);
     if (p.unit === 4) return p.steps.map((_, i) => String(i % beats + 1));
+    if (p.unit === 16) return p.steps.map((_, i) => i % 4 === 0 ? String((i / 4) % beats + 1) : i % 4 === 2 ? 'и' : '·');
     return p.steps.map((_, i) => i % 2 ? 'и' : String((i / 2) % beats + 1));
   }
   function stepCell(tok, label, i) {
@@ -347,7 +348,7 @@
     const labels = countLabels(p);
     const isPick = p.steps.some(x => /^[B\d]/.test(x));
     return `
-      <div class="pattern" id="pattern">${p.steps.map((t, i) => stepCell(t, labels[i], i)).join('')}</div>
+      <div class="pattern${p.steps.length > 8 ? ' dense' : ''}" id="pattern">${p.steps.map((t, i) => stepCell(t, labels[i], i)).join('')}</div>
       <p class="hint">${esc(p.desc)} <span class="sig">${p.sig}</span></p>
       <p class="legend">${isPick ? '<span>Б: бас аккорда</span><span>1, 2, 3: номер струны, 1 самая тонкая</span>' : '<span>↓ вниз</span><span>↑ вверх</span><span><span class="x">✕</span> глушение</span><span>крупная стрелка: акцент</span>'}</p>`;
   }
@@ -510,7 +511,7 @@
 
   function startStrum(p, seq) {
     stopStrum();
-    const ms = 60000 / settings.bpm / (p.unit === 8 ? 2 : 1);
+    const ms = 60000 / settings.bpm / ((p.unit || 8) / 4);
     const len = p.steps.length;
     let i = 0, idx = -1, left = 0, total = 0, chord = null;
     const tick = () => {
